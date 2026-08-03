@@ -1,43 +1,77 @@
-// Minimal reproducer for MSVC C1001 Internal Compiler Error
-// The crash occurs during code generation of a function with
-// multiple memcpy calls with small constant sizes.
+// Minimal self-contained reproducer for MSVC C1001 Internal Compiler Error
+// No external headers except string.h and stddef.h
 //
 #include <string.h>
 #include <stddef.h>
-#include <stdlib.h>
 
-struct mulle_allocator;
+#ifdef _MSC_VER
+__declspec(noreturn) void die(void);
+#else
+__attribute__((noreturn)) void die(void);
+#endif
 
-extern struct mulle_allocator   mulle_default_allocator;
-
-extern void  *mulle_allocator_realloc( struct mulle_allocator *allocator,
-                                       void *p,
-                                       size_t size);
-extern void   mulle_allocator_free( struct mulle_allocator *allocator,
-                                    void *p);
-extern char  *mulle_allocator_strdup( struct mulle_allocator *allocator,
-                                      const char *s);
-
-struct callback
+struct mulle_allocator
 {
-   char  *(*describe)( void *info, void *value, struct mulle_allocator **p_allocator);
+   void   *(*calloc)( size_t n, size_t size, struct mulle_allocator *allocator);
+   void   *(*realloc)( void *block, size_t size, struct mulle_allocator *allocator);
+   void   (*free)( void *block, struct mulle_allocator *allocator);
+   void   (*fail)( struct mulle_allocator *allocator, void *block, size_t size);
+   int    (*abafree)( void *aba, void (*p_free)( void *, void *), void *block, void *owner);
+   void   *aba;
 };
 
-struct enumerator
+extern struct mulle_allocator   mulle_allocator_default;
+
+static inline void *
+   _mulle_allocator_realloc( struct mulle_allocator *p, void *block, size_t size)
 {
-   void  *_storage;
-   int    _index;
-};
+   void   *q;
+
+   q = (*p->realloc)( block, size, p);
+   if( ! q)
+      (*p->fail)( p, block, size);
+   return( q);
+}
+
+static inline void *mulle_allocator_realloc( struct mulle_allocator *p,
+                                             void *block,
+                                             size_t size)
+{
+   return( _mulle_allocator_realloc( p ? p : &mulle_allocator_default, block, size));
+}
+
+static inline void   _mulle_allocator_free( struct mulle_allocator *p,
+                                            void *block)
+{
+   if( block != (void *) 0)
+      (*p->free)( block, p);
+}
+
+static inline void   mulle_allocator_free( struct mulle_allocator *p,
+                                           void *block)
+{
+   _mulle_allocator_free( p ? p : &mulle_allocator_default, block);
+}
+
+// Opaque types to prevent the optimizer from simplifying everything away
+struct enumerator { void *_opaque[4]; };
 
 extern struct enumerator  make_enumerator( void *assoc);
 extern int                enumerator_next( struct enumerator *rover,
-                                           void **key,
-                                           void **value);
+                                           void **key, void **value);
 
-char   *describe( void *assoc,
-                  struct callback *keycb,
-                  struct callback *valuecb,
-                  struct mulle_allocator *allocator)
+typedef char *(*describe_fn)( void *info, void *value, struct mulle_allocator **p_allocator);
+
+struct callback
+{
+   describe_fn   describe;
+};
+
+
+char   *repro( void *assoc,
+               struct callback *keycb,
+               struct callback *valuecb,
+               struct mulle_allocator *allocator)
 {
    char                   *result;
    char                   *key;
@@ -52,12 +86,12 @@ char   *describe( void *assoc,
    struct mulle_allocator *key_allocator;
    struct mulle_allocator *value_allocator;
 
-   result = NULL;
+   result = (void *) 0;
    len    = 0;
    rover  = make_enumerator( assoc);
    while( enumerator_next( &rover, &item_key, &item_value))
    {
-      key_allocator   = allocator ? allocator : &mulle_default_allocator;
+      key_allocator   = allocator ? allocator : &mulle_allocator_default;
       value_allocator = key_allocator;
 
       key       = (*keycb->describe)( keycb, item_key, &key_allocator);
@@ -66,31 +100,13 @@ char   *describe( void *assoc,
       value     = (*valuecb->describe)( valuecb, item_value, &value_allocator);
       value_len = strlen( value);
 
-      separate  = result != NULL;
+      separate  = result != (void *) 0;
       result    = mulle_allocator_realloc( allocator,
                                            result,
                                            len + (separate * 2) + 2 + key_len + 1
                                             + 2 + value_len + 2 + 1);
 
-      if( separate)
-      {
-         memcpy( &result[ len], ", ", 2);
-         len   += 2;
-      }
-
       memcpy( &result[ len], "{ ", 2);
-      len   += 2;
-
-      memcpy( &result[ len], key, key_len);
-      len += key_len;
-
-      memcpy( &result[ len], ", ", 2);
-      len   += 2;
-
-      memcpy( &result[ len], value, value_len);
-      len += value_len;
-
-      memcpy( &result[ len], " }", 2);
       len   += 2;
 
       if( value_allocator)
@@ -101,7 +117,7 @@ char   *describe( void *assoc,
    }
 
    if( ! result)
-      return( mulle_allocator_strdup( allocator, "*empty*"));
+      return( (void *) 0);
 
    result[ len] = 0;
    return( result);
