@@ -13,76 +13,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Ninja
-        run: choco install --no-progress ninja
-
       - name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: ${{ matrix.arch }}
 
-      - name: Configure with cmake to see exact flags
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_VERBOSE_MAKEFILE=ON
-        env:
-          CFLAGS: /W3 /wd4068 /wd4113 /wd4244 /wd4391
-
-      - name: Build (expect crash)
-        shell: pwsh
-        continue-on-error: true
-        run: cmake --build build --verbose
-
-      - name: Preprocess to .i file
+      - name: Reproduce ICE (should crash)
         shell: pwsh
         run: |
-          cl /nologo /P /W3 /wd4068 /wd4113 /wd4244 /wd4391 `
-             /D_CRT_SECURE_NO_WARNINGS /DNDEBUG `
-             /I . /I mulle-container /I mulle-allocator /I mulle-c11 /I mulle-data `
-             /Fi:mulle--assoc.i `
-             mulle-container/mulle--assoc.c
-
-      - name: Compile .i with /O2
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          Write-Host "=== /O2 ==="
-          cl /nologo /c /O2 /DNDEBUG /Fo:test-O2.obj mulle--assoc.i
-          Write-Host "Exit: $LASTEXITCODE"
-
-      - name: Compile .i with /O2 /GL
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          Write-Host "=== /O2 /GL ==="
-          cl /nologo /c /O2 /GL /DNDEBUG /Fo:test-O2-GL.obj mulle--assoc.i
-          Write-Host "Exit: $LASTEXITCODE"
-
-      - name: Compile source directly with /O2
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          Write-Host "=== source /O2 ==="
+          Write-Host "=== cl /O2 on source file ==="
           cl /nologo /c /O2 /DNDEBUG /D_CRT_SECURE_NO_WARNINGS `
              /W3 /wd4068 /wd4113 /wd4244 /wd4391 `
              /I . /I mulle-container /I mulle-allocator /I mulle-c11 /I mulle-data `
-             /Fo:test-src-O2.obj `
+             /Fo:repro.obj `
              mulle-container/mulle--assoc.c
-          Write-Host "Exit: $LASTEXITCODE"
-
-      - name: Compile source directly with /O2 /GL
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          Write-Host "=== source /O2 /GL ==="
-          cl /nologo /c /O2 /GL /DNDEBUG /D_CRT_SECURE_NO_WARNINGS `
-             /W3 /wd4068 /wd4113 /wd4244 /wd4391 `
-             /I . /I mulle-container /I mulle-allocator /I mulle-c11 /I mulle-data `
-             /Fo:test-src-O2-GL.obj `
-             mulle-container/mulle--assoc.c
-          Write-Host "Exit: $LASTEXITCODE"
-
-      - name: Upload preprocessed file
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: preprocessed-${{ matrix.arch }}
-          path: mulle--assoc.i
