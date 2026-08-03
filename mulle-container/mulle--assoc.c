@@ -66,15 +66,6 @@ char   *_mulle__assoc_describe( struct mulle__assoc *assoc,
       memcpy( &result[ len], key, key_len);
       len += key_len;
 
-      memcpy( &result[ len], ", ", 2);
-      len   += 2;
-
-      memcpy( &result[ len], value, value_len);
-      len += value_len;
-
-      memcpy( &result[ len], " }", 2);
-      len   += 2;
-
       if( value_allocator)
          mulle_allocator_free( value_allocator, value);
 
