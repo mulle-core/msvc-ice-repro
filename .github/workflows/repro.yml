@@ -21,10 +21,29 @@ jobs:
         with:
           arch: ${{ matrix.arch }}
 
-      - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl
-        env:
-          CFLAGS: /W3 /wd4068 /wd4113 /wd4244 /wd4391
+      - name: Preprocess to .i file
+        shell: pwsh
+        run: |
+          cl /nologo /P /W3 /wd4068 /wd4113 /wd4244 /wd4391 `
+             /D_CRT_SECURE_NO_WARNINGS `
+             /I . /I mulle-container /I mulle-allocator /I mulle-c11 /I mulle-data `
+             /Fi:mulle--assoc.i `
+             mulle-container/mulle--assoc.c
+          Write-Host "Preprocessed file size:"
+          (Get-Item mulle--assoc.i).Length
 
-      - name: Build
-        run: cmake --build build --verbose
+      - name: Try compiling the .i file directly
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          cl /nologo /c /O2 /W3 /wd4068 /wd4113 /wd4244 /wd4391 `
+             /D_CRT_SECURE_NO_WARNINGS `
+             /Fo:mulle--assoc.obj `
+             mulle--assoc.i
+
+      - name: Upload preprocessed file
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: preprocessed-${{ matrix.arch }}
+          path: mulle--assoc.i

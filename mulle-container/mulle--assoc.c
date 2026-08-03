@@ -54,7 +54,7 @@ char   *_mulle__assoc_describe( struct mulle__assoc *assoc,
                                            len + (separate * 2) + 2 + key_len + 1 \
                                             + 2 + value_len + 2 + 1);
 
-      result[ len] = '{';
+      memcpy( &result[ len], "{ ", 2);
       len   += 2;
 
       if( value_allocator)
