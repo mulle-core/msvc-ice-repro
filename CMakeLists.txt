@@ -16,7 +16,5 @@ add_definitions(-D_CRT_SECURE_NO_WARNINGS)
 
 # These three files trigger MSVC C1001 internal compiler error
 add_library(repro STATIC
-   mulle-container/mulle--array.c
    mulle-container/mulle--assoc.c
-   mulle-container/mulle-container-callback.c
 )
